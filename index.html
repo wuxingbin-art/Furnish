@@ -1048,6 +1048,7 @@ const NAMES_EN = {
   '我的收藏':'My Favorites',
   '主卧套装':'Master Bedroom Set', '客厅套装':'Living Room Set',
   '餐厨套装':'Kitchen & Dining Set', '儿童房套装':"Kids' Room Set",
+  '书房套装':'Study Room Set', '阳台套装':'Balcony Set',
 };
 const nm = s => {
   if (LANG === 'en') {
@@ -3089,6 +3090,18 @@ const SETS = [
     {n:'儿童衣柜', dx:0, dy:1300},
     {n:'儿童书架', dx:1100, dy:600},
   ]},
+  {id:'study', zh:'书房套装', en:'Study Room Set', items:[
+    {n:'长书桌', dx:0, dy:-800},
+    {n:'办公椅', dx:0, dy:0},
+    {n:'大书架', dx:0, dy:900},
+    {n:'阅读椅', dx:900, dy:50},
+  ]},
+  {id:'balcony', zh:'阳台套装', en:'Balcony Set', items:[
+    {n:'阳台晾衣架', dx:-650, dy:-350},
+    {n:'户外躺椅', dx:-550, dy:300, r:90},
+    {n:'户外茶几', dx:950, dy:300},
+    {n:'花架/盆景', dx:650, dy:-350},
+  ]},
 ];
 // 自定义家具保存在本机（store.custom），在家具库中显示为「我的家具」分类；条目多带 [6]=高度 mm、[7]=自定义 id
 const CUSTOM_CAT = '我的家具';
@@ -4368,15 +4381,18 @@ function applySet(setId){
   const cx = (b[0]+b[2])/2, cy = (b[1]+b[3])/2;
   const before = snap();
   let count = 0;
+  const rotate = set.id === 'balcony' && b[3]-b[1] > b[2]-b[0];
   set.items.forEach(si => {
     const found = findItem(si.n);
     if (!found) return;
     const [fci, fii] = found;
     const it = libAll()[fci].items[fii];
-    const fx = Math.round((cx + si.dx) / 10) * 10;
-    const fy = Math.round((cy + si.dy) / 10) * 10;
+    const fx = Math.round((cx + (rotate ? -si.dy : si.dx)) / 10) * 10;
+    const fy = Math.round((cy + (rotate ? si.dx : si.dy)) / 10) * 10;
+    const item = F(it[0], it[1], fx, fy, it[2], it[3], (si.r ?? 0) + (rotate ? 90 : 0), it[4]);
     if (!inPoly(fx, fy, targetRoom.poly)) return;
-    state.furniture.push(F(it[0], it[1], fx, fy, it[2], it[3], si.r ?? 0, it[4]));
+    if (['study','balcony'].includes(set.id) && !corners(item).every(p => inPoly(...p, targetRoom.poly))) return;
+    state.furniture.push(item);
     count++;
   });
   if (!count) { toast(tr('当前房间太小，无法摆放套装', 'Room is too small for this set')); return; }
@@ -6080,7 +6096,7 @@ function previewSvg(plan,work,box=plan.bounds){
     return `<rect x="${w[0]}" y="${w[1]}" width="${w[2]-w[0]}" height="${w[3]-w[1]}" fill="#354542"/>`;
   }).join('');
   const furniture=(work.furniture||[]).map(f=>`<g transform="${furnT(f)}">${furnSVG(f.type,f.w,f.d,f.color)}</g>`).join('');
-  return `<svg viewBox="${box.x} ${box.y} ${box.w} ${box.h}" role="img" aria-label="平面方案">${rooms}${solids}${furniture}</svg>`;
+  return `<svg viewBox="${box.x} ${box.y} ${box.w} ${box.h}" role="img" aria-label="${tr('平面方案','Floor plan')}">${rooms}${solids}${furniture}</svg>`;
 }
 function openFloorAlignment(floors){
   const colors=['#bf6733','#247c6e','#4f68af','#8f5878','#826832'];
@@ -6176,6 +6192,8 @@ function boundedNumber(v){
   return Number.isFinite(v)?Math.max(-100000,Math.min(100000,Math.round(v))):0;
 }
 const SERVICE_TYPES={socket:'插座',switch:'开关',network:'网口',water:'给水',drain:'排水'};
+const SERVICE_TYPES_EN={socket:'Socket',switch:'Switch',network:'Network port',water:'Water supply',drain:'Drain'};
+const serviceTypeLabel=k=>tr(SERVICE_TYPES[k]||k, SERVICE_TYPES_EN[k]||k);
 function elevationContext(room,index){
   return wallFace(room,index,WALLS,[DOORS,SLIDES,WINS],state);
 }
@@ -6185,20 +6203,20 @@ function openElevation(id,index=0){
   const {face,bands,area:net}=elevationContext(room,index),height=2800;
   const points=(state.services||[]).filter(p=>p.room===id&&p.edge===index);
   const finish=FINISHES[state.rooms[id].walls?.[index]];
-  openDialog({title:esc(state.rooms[id].name)+' · 墙面立面',wide:true,
-    body:`<div class="form"><label class="full">墙面<select id="elevationWall">${room.poly.map((_,i)=>`<option value="${i}" ${i===index?'selected':''}>墙面 ${i+1}</option>`).join('')}</select></label></div>
-    <svg id="elevationDrawing" class="project-diagram" viewBox="-240 -200 ${Math.round(face.len)+480} 3350" role="img" aria-label="墙面立面图">
+  openDialog({title:nm(state.rooms[id].name)+' · '+tr('墙面立面','Wall elevation'),wide:true,
+    body:`<div class="form"><label class="full">${tr('墙面','Wall')}<select id="elevationWall">${room.poly.map((_,i)=>`<option value="${i}" ${i===index?'selected':''}>${tr('墙面','Wall')} ${i+1}</option>`).join('')}</select></label></div>
+    <svg id="elevationDrawing" class="project-diagram" viewBox="-240 -200 ${Math.round(face.len)+480} 3350" role="img" aria-label="${tr('墙面立面图','Wall elevation')}">
       <rect width="${face.len}" height="2800" fill="#d7e0e1" stroke="#687f7b" stroke-width="8"/>
       ${bands.map(([from,to,low,high])=>`<rect x="${from}" y="${height-high*1000}" width="${to-from}" height="${(high-low)*1000}" fill="${finish?.color||'#f7f3e9'}" stroke="#ccc4b5" stroke-width="3"/>`).join('')}
-      ${points.map(p=>`<circle cx="${p.along}" cy="${height-p.height}" r="45" fill="#d96b3a"/><text x="${p.along+60}" y="${height-p.height+35}" font-size="104" fill="#253f3a">${esc(SERVICE_TYPES[p.kind])}</text>`).join('')}
+      ${points.map(p=>`<circle cx="${p.along}" cy="${height-p.height}" r="45" fill="#d96b3a"/><text x="${p.along+60}" y="${height-p.height+35}" font-size="104" fill="#253f3a">${esc(serviceTypeLabel(p.kind))}</text>`).join('')}
       <text x="${face.len/2}" y="3060" text-anchor="middle" font-size="140" fill="currentColor">${Math.round(face.len)} mm × 2800 mm</text>
-    </svg><p>墙面净面积 ${fmt(net,2)} m²。点击立面可填写点位坐标。</p>
-    <div class="form"><label>类型<select id="serviceKind">${Object.entries(SERVICE_TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
-    <label>距墙起点 mm<input id="serviceAlong" type="number" required min="0" max="${Math.floor(face.len)}"></label>
-    <label>离地 mm<input id="serviceHeight" type="number" required min="0" max="2800" value="350"></label>
-    <label>备注<input id="serviceNote" maxlength="100"></label></div>
-    <div class="actions"><button class="btn" id="serviceAdd">记录点位</button><button class="btn" id="elevationExport">导出立面 SVG</button><button class="btn" id="serviceExport">导出本层点位 CSV</button></div>
-    <div class="feature-list">${points.map(p=>`<article><div><b>${SERVICE_TYPES[p.kind]}</b><small>${p.along} / ${p.height} mm · ${esc(p.note)}</small></div><button class="btn" data-service-remove="${esc(p.id)}">移除</button></article>`).join('')}</div>`,
+    </svg><p>${tr('墙面净面积','Net wall area')} ${fmt(net,2)} m²${tr('。点击立面可填写点位坐标。','. Click the elevation to fill in point coordinates.')}</p>
+    <div class="form"><label>${tr('类型','Kind')}<select id="serviceKind">${Object.keys(SERVICE_TYPES).map(k=>`<option value="${k}">${serviceTypeLabel(k)}</option>`).join('')}</select></label>
+    <label>${tr('距墙起点 mm','From wall start (mm)')}<input id="serviceAlong" type="number" required min="0" max="${Math.floor(face.len)}"></label>
+    <label>${tr('离地 mm','Height (mm)')}<input id="serviceHeight" type="number" required min="0" max="2800" value="350"></label>
+    <label>${tr('备注','Note')}<input id="serviceNote" maxlength="100"></label></div>
+    <div class="actions"><button class="btn" id="serviceAdd">${tr('记录点位','Record point')}</button><button class="btn" id="elevationExport">${tr('导出立面 SVG','Export elevation SVG')}</button><button class="btn" id="serviceExport">${tr('导出本层点位 CSV','Export points CSV')}</button></div>
+    <div class="feature-list">${points.map(p=>`<article><div><b>${serviceTypeLabel(p.kind)}</b><small>${p.along} / ${p.height} mm · ${esc(p.note)}</small></div><button class="btn" data-service-remove="${esc(p.id)}">${tr('移除','Remove')}</button></article>`).join('')}</div>`,
     onOpen:()=>{
       $('#elevationWall').onchange=e=>openElevation(id,+e.target.value);
       $('#elevationDrawing').onclick=e=>{
@@ -6210,7 +6228,7 @@ function openElevation(id,index=0){
         const along=$('#serviceAlong'),elevation=$('#serviceHeight');
         if(!along.reportValidity()||!elevation.reportValidity())return;
         if(!bands.some(([a,b,y,Y])=>+along.value>=a&&+along.value<=b&&+elevation.value>=y*1000&&+elevation.value<=Y*1000)){
-          toast('请选择实体墙面上的位置');return;
+          toast(tr('请选择实体墙面上的位置','Please select a position on a solid wall section'));return;
         }
         const point={id:uid(),room:id,edge:index,along:+along.value,height:+elevation.value,kind:$('#serviceKind').value,note:$('#serviceNote').value.trim()};
         mutate(()=>{(state.services||=[]).push(point);});
@@ -6222,10 +6240,11 @@ function openElevation(id,index=0){
       $('#elevationExport').onclick=()=>{
         const picture=$('#elevationDrawing').cloneNode(true);
         picture.setAttribute('xmlns','http://www.w3.org/2000/svg');
-        download('Furnish-墙面立面.svg',new Blob([picture.outerHTML],{type:'image/svg+xml'}));
+        download(tr('Furnish-墙面立面','Furnish-wall-elevation')+'.svg',new Blob([picture.outerHTML],{type:'image/svg+xml'}));
       };
-      $('#serviceExport').onclick=()=>tableCSV('Furnish-点位表.csv',['房间','墙面','类别','距起点 mm','离地 mm','备注'],
-        (state.services||[]).map(p=>[state.rooms[p.room]?.name,p.edge+1,SERVICE_TYPES[p.kind],p.along,p.height,p.note]));
+      $('#serviceExport').onclick=()=>tableCSV(tr('Furnish-点位表','Furnish-service-points')+'.csv',
+        [tr('房间','Room'),tr('墙面','Wall'),tr('类别','Kind'),tr('距起点 mm','From start (mm)'),tr('离地 mm','Height (mm)'),tr('备注','Note')],
+        (state.services||[]).map(p=>[nm(state.rooms[p.room]?.name||''),p.edge+1,serviceTypeLabel(p.kind),p.along,p.height,p.note]));
     }});
 }
 window.renderProjectOverlays=()=>{
@@ -6233,7 +6252,7 @@ window.renderProjectOverlays=()=>{
     const r=ROOMS.find(r=>r.id===p.room);
     if(!r?.poly[p.edge]||!Object.hasOwn(SERVICE_TYPES,p.kind))return '';
     const edge=wallFrame([...r.poly[p.edge],...r.poly[(p.edge+1)%r.poly.length]]);
-    const [x,y]=edge.at(p.along),name=SERVICE_TYPES[p.kind];
+    const [x,y]=edge.at(p.along),name=serviceTypeLabel(p.kind);
     return `<g data-service-room="${esc(r.id)}" data-service-edge="${p.edge}" tabindex="0" style="cursor:pointer">
       <circle cx="${x}" cy="${y}" r="100" fill="#d96b3a" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/><title>${name} · ${p.height} mm</title></g>`;
   }).join('');
@@ -6258,14 +6277,15 @@ function ceilingStrips(room,config){
 }
 function openCeiling(id){
   const room=ROOMS.find(r=>r.id===id),current=state.rooms[id].ceilingForm;
-  if(!rectangularRoom(room)){toast('参数化边吊适用于矩形房间，当前房间可继续设置平顶材质');return;}
-  openDialog({title:'矩形房间吊顶',body:`<div class="form">
-    <label>形式<select id="ceilingForm"><option value="flat">平顶</option><option value="tray" ${current?'selected':''}>四周边吊</option></select></label>
-    <label>下吊高度 mm<input type="number" required min="80" max="600" id="ceilingDrop" value="${current?.drop||220}"></label>
-    <label>边带宽度 mm<input type="number" required min="100" max="1200" id="ceilingWidth" value="${current?.width||350}"></label>
-    <label>灯带<select id="ceilingLight"><option value="0">关闭</option><option value="1" ${current?.light?'selected':''}>开启</option></select></label></div>
-    <p>边带宽度最大为短边的三分之一。3D 全高墙与漫游可查看边吊。需要施工报价时，可在报价页加入吊顶工程增项。</p>`,
-    actions:[{label:'取消'},{label:'应用',cls:'primary',fn:()=>{
+  if(!rectangularRoom(room)){toast(tr('参数化边吊适用于矩形房间，当前房间可继续设置平顶材质','Parametric tray ceiling is for rectangular rooms; you can still set a flat ceiling finish'));return;}
+  openDialog({title:tr('矩形房间吊顶','Ceiling'),body:`<div class="form">
+    <label>${tr('形式','Form')}<select id="ceilingForm"><option value="flat">${tr('平顶','Flat')}</option><option value="tray" ${current?'selected':''}>${tr('四周边吊','Tray')}</option></select></label>
+    <label>${tr('下吊高度 mm','Drop height (mm)')}<input type="number" required min="80" max="600" id="ceilingDrop" value="${current?.drop||220}"></label>
+    <label>${tr('边带宽度 mm','Band width (mm)')}<input type="number" required min="100" max="1200" id="ceilingWidth" value="${current?.width||350}"></label>
+    <label>${tr('灯带','LED strip')}<select id="ceilingLight"><option value="0">${tr('关闭','Off')}</option><option value="1" ${current?.light?'selected':''}>${tr('开启','On')}</option></select></label></div>
+    <p>${tr('边带宽度最大为短边的三分之一。3D 全高墙与漫游可查看边吊。需要施工报价时，可在报价页加入吊顶工程增项。',
+      'Band width is capped at one-third of the shorter side. See the tray ceiling in 3D full-height or walk mode. Add a quote line-item on the quote page.')}</p>`,
+    actions:[{label:tr('取消','Cancel')},{label:tr('应用','Apply'),cls:'primary',fn:()=>{
       const flat=$('#ceilingForm').value==='flat',drop=$('#ceilingDrop'),width=$('#ceilingWidth');
       if(!flat&&(!drop.reportValidity()||!width.reportValidity()))return false;
       mutate(()=>{
@@ -6284,47 +6304,50 @@ function tableCSV(name,head,rows){
   download(name,new Blob(['\ufeff'+[head,...rows].map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
 }
 const PURCHASE_STATES=['待买','已下单','已到货','已验收'];
+const PURCHASE_STATES_EN=['To buy','Ordered','Delivered','Accepted'];
+const purchaseStateLabel=i=>tr(PURCHASE_STATES[i]||'',PURCHASE_STATES_EN[i]||'');
 function purchaseRows(){
   const {rows}=quoteRows();
   return rows.map(r=>{
     const key=r[8],prior=state.purchases?.[key]||{};
-    return {key,category:r[0],name:r[1],detail:r[2],qty:r[3],unit:r[4],estimate:r[6],...prior};
+    return {...prior,key,category:r[0],name:r[1],detail:r[2],qty:r[3],unit:r[4],estimate:r[6]};
   });
 }
 function openPurchases(){
   const rows=purchaseRows(),manual=Object.entries(state.purchases||{}).filter(([k,v])=>!rows.some(r=>r.key===k)&&v?.actual>=0);
   const planned=rows.reduce((s,r)=>s+r.estimate,0);
   const spent=rows.reduce((s,r)=>s+(r.actual||0),0)+manual.reduce((s,[,r])=>s+(r.actual||0),0);
-  openDialog({title:'采购与实际支出',wide:true,
-    body:`<div class="purchase-summary"><div><small>计划费用</small><b>${yen(planned)}</b></div><div><small>实际支出</small><b>${yen(spent)}</b></div><div><small>计划余额</small><b>${yen(planned-spent)}</b></div></div>
-    <div class="feature-list">${[...rows,...manual.map(([key,r])=>({...r,key,category:'历史采购'}))].map((r,i)=>`<article>
-      <div><b>${esc(r.name)}</b><small>${esc(r.category)} · ${r.qty??0} ${esc(r.unit||'')} · ${PURCHASE_STATES[r.status||0]} · 预计 ${yen(r.estimate||0)}${r.actual!=null?' · 实付 '+yen(r.actual):''}</small></div>
-      <button class="btn" data-buy="${i}">登记</button></article>`).join('')||'<p>当前方案还没有报价条目。</p>'}</div>
-    <div class="actions"><button class="btn" id="purchaseCustom">手工登记支出</button><button class="btn" id="purchaseCsv">导出采购 CSV</button></div>`,
+  openDialog({title:tr('采购与实际支出','Purchases & spending'),wide:true,
+    body:`<div class="purchase-summary"><div><small>${tr('计划费用','Planned')}</small><b>${yen(planned)}</b></div><div><small>${tr('实际支出','Spent')}</small><b>${yen(spent)}</b></div><div><small>${tr('计划余额','Remaining')}</small><b>${yen(planned-spent)}</b></div></div>
+    <div class="feature-list">${[...rows,...manual.map(([key,r])=>({...r,key,category:tr('历史采购','History')}))].map((r,i)=>`<article>
+      <div><b>${esc(r.name)}</b><small>${esc(r.category)} · ${r.qty??0} ${esc(r.unit||'')} · ${purchaseStateLabel(r.status||0)} · ${tr('预计','est.')} ${yen(r.estimate||0)}${r.actual!=null?' · '+tr('实付','paid')+' '+yen(r.actual):''}</small></div>
+      <button class="btn" data-buy="${i}">${tr('登记','Log')}</button></article>`).join('')||`<p>${tr('当前方案还没有报价条目。','No quote entries yet.')}</p>`}</div>
+    <div class="actions"><button class="btn" id="purchaseCustom">${tr('手工登记支出','Log manual expense')}</button><button class="btn" id="purchaseCsv">${tr('导出采购 CSV','Export CSV')}</button></div>`,
     onOpen:()=>{
       const list=[...rows,...manual.map(([key,r])=>({...r,key}))];
       $('#dlgBody').querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>purchaseEditor(list[+b.dataset.buy]));
       $('#purchaseCustom').onclick=()=>purchaseEditor({key:'manual:'+uid(),name:'',status:1,actual:0},true);
-      $('#purchaseCsv').onclick=()=>tableCSV('Furnish-采购.csv',['项目','数量','单位','预计','实付','状态','供应商','链接','备注'],
-        list.map(r=>[r.name,r.qty,r.unit,(r.estimate||0).toFixed(2),r.actual,PURCHASE_STATES[r.status||0],r.vendor,r.url,r.note]));
+      $('#purchaseCsv').onclick=()=>tableCSV(tr('Furnish-采购','Furnish-purchases')+'.csv',
+        [tr('项目','Item'),tr('数量','Qty'),tr('单位','Unit'),tr('预计','Estimate'),tr('实付','Paid'),tr('状态','Status'),tr('供应商','Vendor'),tr('链接','Link'),tr('备注','Note')],
+        list.map(r=>[r.name,r.qty,r.unit,(r.estimate||0).toFixed(2),r.actual,purchaseStateLabel(r.status||0),r.vendor,r.url,r.note]));
     }});
 }
 function purchaseEditor(row,manual=false){
   const hand=manual||row.key.startsWith('manual:');
-  openDialog({title:'采购登记',body:`<div class="form">
-    <label class="full">采购项<input id="buyName" required maxlength="100" ${hand?'':'readonly'} value="${esc(row.name)}"></label>
-    <label>状态<select id="buyStatus">${PURCHASE_STATES.map((v,i)=>`<option value="${i}" ${i===(row.status||0)?'selected':''}>${v}</option>`).join('')}</select></label>
-    <label>实际支付 元<input id="buyActual" type="number" min="0" max="100000000" step=".01" value="${row.actual??''}"></label>
-    <label>供应商<input id="buyVendor" maxlength="80" value="${esc(row.vendor||'')}"></label>
-    <label>链接<input id="buyUrl" type="url" maxlength="300" value="${esc(row.url||'')}"></label>
-    <label class="full">备注<input id="buyNote" maxlength="180" value="${esc(row.note||'')}"></label></div>
-    <div class="actions"><button class="btn" id="buyReturn">返回</button><button class="btn primary" id="buySave">保存</button></div>`,
+  openDialog({title:tr('采购登记','Log purchase'),body:`<div class="form">
+    <label class="full">${tr('采购项','Item')}<input id="buyName" required maxlength="100" ${hand?'':'readonly'} value="${esc(row.name)}"></label>
+    <label>${tr('状态','Status')}<select id="buyStatus">${PURCHASE_STATES.map((v,i)=>`<option value="${i}" ${i===(row.status||0)?'selected':''}>${purchaseStateLabel(i)}</option>`).join('')}</select></label>
+    <label>${tr('实际支付 元','Paid (¥)')}<input id="buyActual" type="number" min="0" max="100000000" step=".01" value="${row.actual??''}"></label>
+    <label>${tr('供应商','Vendor')}<input id="buyVendor" maxlength="80" value="${esc(row.vendor||'')}"></label>
+    <label>${tr('链接','Link')}<input id="buyUrl" type="url" maxlength="300" value="${esc(row.url||'')}"></label>
+    <label class="full">${tr('备注','Note')}<input id="buyNote" maxlength="180" value="${esc(row.note||'')}"></label></div>
+    <div class="actions"><button class="btn" id="buyReturn">${tr('返回','Back')}</button><button class="btn primary" id="buySave">${tr('保存','Save')}</button></div>`,
     onOpen:()=>{
       $('#buyReturn').onclick=openPurchases;
       $('#buySave').onclick=()=>{
         const name=$('#buyName'),actual=$('#buyActual'),url=$('#buyUrl');
         if(![name,actual,url].every(el=>el.reportValidity()))return;
-        if(url.value&&!/^https?:\/\//i.test(url.value)){toast('请输入 HTTP 或 HTTPS 商品链接');return;}
+        if(url.value&&!/^https?:\/\//i.test(url.value)){toast(tr('请输入 HTTP 或 HTTPS 商品链接','Please enter an http:// or https:// product link'));return;}
         mutate(()=>{
           (state.purchases||={})[row.key]={name:name.value.trim(),status:+$('#buyStatus').value,
             actual:actual.value===''?null:actual.valueAsNumber,vendor:$('#buyVendor').value.trim(),
@@ -6335,6 +6358,9 @@ function purchaseEditor(row,manual=false){
 }
 
 const SITE_STAGES=['原始现场','拆改','水电','防水','泥瓦','木工','安装','验收','完工'];
+const SITE_STAGES_EN=['Original','Demolition','MEP','Waterproofing','Tiling','Carpentry','Installation','Inspection','Completed'];
+const siteRoomLabel=r=>nm(state.rooms[r.room]?.name||'')||tr('全层','Whole floor');
+const siteStageLabel=s=>{const i=SITE_STAGES.indexOf(s);return i>=0?tr(SITE_STAGES[i],SITE_STAGES_EN[i]):s;};
 function sanitizeSiteRecords(records){
   return (Array.isArray(records)?records:[]).slice(0,300).filter(r=>r&&typeof r.id==='string').map(r=>({
     id:r.id.slice(0,80),room:String(r.room||'').slice(0,60),stage:SITE_STAGES.includes(r.stage)?r.stage:'原始现场',
@@ -6345,41 +6371,43 @@ function sanitizeSiteRecords(records){
 function photoKey(record){return 'site:'+PLAN.id+':'+record.id;}
 function openSiteRecords(){
   const info=projectInfo(PLAN.id),records=sanitizeSiteRecords(info.records);
-  openDialog({title:'本层施工档案',wide:true,
-    body:`<div class="actions"><button class="btn" id="siteAdd">新增记录</button><button class="btn" id="siteCompare">装修前后对比</button><button class="btn" id="siteCsv">导出记录 CSV</button></div>
-    <div class="feature-list">${records.map((r,i)=>`<article><div><b>${esc(r.stage)} · ${esc(state.rooms[r.room]?.name||'全层')}</b>
-      <small>${esc(r.date)} ${r.photo?'· 有照片':''}</small><p>${esc(r.note)}</p></div><button class="btn" data-site="${i}">查看 / 编辑</button></article>`).join('')||'<p>暂无施工记录。</p>'}</div>
-    <p>照片保存在本机。导出整栋项目时可选择包含施工照片，CSV 导出文字记录。</p>`,
+  openDialog({title:tr('本层施工档案','Construction log'),wide:true,
+    body:`<div class="actions"><button class="btn" id="siteAdd">${tr('新增记录','New record')}</button><button class="btn" id="siteCompare">${tr('装修前后对比','Compare photos')}</button><button class="btn" id="siteCsv">${tr('导出记录 CSV','Export CSV')}</button></div>
+    <div class="feature-list">${records.map((r,i)=>`<article><div><b>${esc(siteStageLabel(r.stage))} · ${esc(siteRoomLabel(r))}</b>
+      <small>${esc(r.date)} ${r.photo?'· '+tr('有照片','has photo'):''}</small><p>${esc(r.note)}</p></div><button class="btn" data-site="${i}">${tr('查看 / 编辑','View / edit')}</button></article>`).join('')||`<p>${tr('暂无施工记录。','No records yet.')}</p>`}</div>
+    <p>${tr('照片保存在本机。导出整栋项目时可选择包含施工照片，CSV 导出文字记录。','Photos are stored locally. Include photos when exporting the building; CSV export covers text records only.')}</p>`,
     onOpen:()=>{
       $('#siteAdd').onclick=()=>siteEditor();
       $('#siteCompare').onclick=()=>openPhotoCompare(records);
-      $('#siteCsv').onclick=()=>tableCSV('Furnish-施工档案.csv',['日期','房间','阶段','记录'],records.map(r=>[r.date,state.rooms[r.room]?.name||'全层',r.stage,r.note]));
+      $('#siteCsv').onclick=()=>tableCSV(tr('Furnish-施工档案','Furnish-construction')+'.csv',
+        [tr('日期','Date'),tr('房间','Room'),tr('阶段','Stage'),tr('记录','Notes')],
+        records.map(r=>[r.date,siteRoomLabel(r),siteStageLabel(r.stage),r.note]));
       $('#dlgBody').querySelectorAll('[data-site]').forEach(b=>b.onclick=()=>siteEditor(records[+b.dataset.site]));
     }});
 }
 async function localPhoto(file){
-  if(file.size>20e6||!/^image\/(png|jpeg|webp)$/.test(file.type))throw Error('请选择 20 MB 以内的 JPG、PNG 或 WebP');
+  if(file.size>20e6||!/^image\/(png|jpeg|webp)$/.test(file.type))throw Error(tr('请选择 20 MB 以内的 JPG、PNG 或 WebP','Choose a JPG, PNG or WebP file up to 20 MB'));
   const bitmap=await createImageBitmap(file);
   try{
     const canvas=document.createElement('canvas'),scale=Math.min(1,1800/Math.max(bitmap.width,bitmap.height));
     canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
     canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.84));
-    if(!blob)throw Error('照片转换失败');
+    if(!blob)throw Error(tr('照片转换失败','Photo conversion failed'));
     return blob;
   }finally{bitmap.close();}
 }
 function siteEditor(record){
   const info=projectInfo(PLAN.id);
   const current=record||{id:uid(),room:'',stage:SITE_STAGES[0],note:'',date:new Date().toLocaleDateString('sv-SE'),photo:false};
-  openDialog({title:record?'编辑施工记录':'新增施工记录',body:`<img id="sitePreview" hidden alt="施工现场照片">
-    <div class="form"><label>日期<input id="siteDate" type="date" required value="${esc(current.date)}"></label>
-    <label>房间<select id="siteRoom"><option value="">全层</option>${ROOMS.map(r=>`<option value="${esc(r.id)}" ${r.id===current.room?'selected':''}>${esc(state.rooms[r.id].name)}</option>`).join('')}</select></label>
-    <label>阶段<select id="siteStage">${SITE_STAGES.map(s=>`<option ${s===current.stage?'selected':''}>${s}</option>`).join('')}</select></label>
-    <label>照片<input id="sitePhoto" type="file" accept="image/jpeg,image/png,image/webp"></label>
-    <label class="full">备注<textarea id="siteNote" rows="4" maxlength="500">${esc(current.note)}</textarea></label></div>
-    <div class="actions"><button class="btn" id="siteReturn">返回</button><button class="btn primary" id="siteSave">保存</button>
-    ${record?'<button class="btn danger" id="siteRemove">删除记录</button>':''}</div>`,
+  openDialog({title:record?tr('编辑施工记录','Edit record'):tr('新增施工记录','New record'),body:`<img id="sitePreview" hidden alt="${tr('施工现场照片','Construction photo')}">
+    <div class="form"><label>${tr('日期','Date')}<input id="siteDate" type="date" required value="${esc(current.date)}"></label>
+    <label>${tr('房间','Room')}<select id="siteRoom"><option value="">${tr('全层','Whole floor')}</option>${ROOMS.map(r=>`<option value="${esc(r.id)}" ${r.id===current.room?'selected':''}>${esc(nm(state.rooms[r.id].name))}</option>`).join('')}</select></label>
+    <label>${tr('阶段','Stage')}<select id="siteStage">${SITE_STAGES.map(s=>`<option value="${s}" ${s===current.stage?'selected':''}>${siteStageLabel(s)}</option>`).join('')}</select></label>
+    <label>${tr('照片','Photo')}<input id="sitePhoto" type="file" accept="image/jpeg,image/png,image/webp"></label>
+    <label class="full">${tr('备注','Notes')}<textarea id="siteNote" rows="4" maxlength="500">${esc(current.note)}</textarea></label></div>
+    <div class="actions"><button class="btn" id="siteReturn">${tr('返回','Back')}</button><button class="btn primary" id="siteSave">${tr('保存','Save')}</button>
+    ${record?`<button class="btn danger" id="siteRemove">${tr('删除记录','Delete')}</button>`:''}</div>`,
     onOpen:()=>{
       $('#siteReturn').onclick=openSiteRecords;
       const preview=$('#sitePreview'),key=photoKey(current);
@@ -6400,7 +6428,7 @@ function siteEditor(record){
         }catch(err){button.disabled=false;toast(err.message);}
       };
       if(record)$('#siteRemove').onclick=async()=>{
-        if(!confirm('删除这条施工记录及其本地照片？'))return;
+        if(!confirm(tr('删除这条施工记录及其本地照片？','Delete this record and its local photo?')))return;
         try{
           if(record.photo)await studioRecord(key,null);
           info.records=sanitizeSiteRecords(info.records).filter(r=>r.id!==record.id);save();openSiteRecords();
@@ -6414,20 +6442,22 @@ function loadLocalImage(img,blob){
   img.src=url;img.hidden=false;
 }
 function openPhotoCompare(records){
-  const photos=records.filter(r=>r.photo);
-  if(photos.length<2){toast('请先存两条带照片的施工记录');return;}
-  const choices=photos.map((r,i)=>`<option value="${i}">${esc(r.date+' · '+r.stage+' · '+(state.rooms[r.room]?.name||'全层'))}</option>`).join('');
-  openDialog({title:'装修前后照片对比',wide:true,
-    body:`<div class="form"><label>之前<select id="siteBefore">${choices}</select></label><label>之后<select id="siteAfter">${choices}</select></label></div>
-      <div class="photo-compare"><img id="beforePhoto" alt="装修前"><img id="afterPhoto" alt="装修后"></div>
-      <label>对比分界<input type="range" min="0" max="100" value="50" id="photoSplit"></label>`,
+  const photos=records.filter(r=>r.photo).sort((a,b)=>b.date.localeCompare(a.date));
+  if(photos.length<2){toast(tr('请先存两条带照片的施工记录','Save at least two records with photos first'));return;}
+  const choices=photos.map((r,i)=>`<option value="${i}">${esc(r.date+' · '+siteStageLabel(r.stage)+' · '+siteRoomLabel(r))}</option>`).join('');
+  openDialog({title:tr('装修前后照片对比','Before and after'),wide:true,
+    body:`<div class="form"><label>${tr('之前','Before')}<select id="siteBefore">${choices}</select></label><label>${tr('之后','After')}<select id="siteAfter">${choices}</select></label></div>
+      <div class="photo-compare"><img id="beforePhoto" alt="${tr('装修前','Before renovation')}"><img id="afterPhoto" alt="${tr('装修后','After renovation')}"></div>
+      <label>${tr('对比分界','Comparison slider')}<input type="range" min="0" max="100" value="50" id="photoSplit"></label>`,
     onOpen:()=>{
       $('#siteBefore').value=photos.length-1;
       for(const [select,img] of [['#siteBefore','#beforePhoto'],['#siteAfter','#afterPhoto']]){
         const el=$(select),target=$(img);
-        const reload=()=>{const i=+el.value;studioRecord(photoKey(photos[i])).then(blob=>{
-          if(blob&&target.isConnected&&+el.value===i)loadLocalImage(target,blob);
-        }).catch(()=>toast('本机照片读取失败'));};
+        const reload=()=>{target.hidden=true;const i=+el.value;studioRecord(photoKey(photos[i])).then(blob=>{
+          if(!target.isConnected||+el.value!==i)return;
+          if(blob)loadLocalImage(target,blob);
+          else toast(tr('本机没有这张照片','Photo unavailable on this device'));
+        }).catch(()=>toast(tr('本机照片读取失败','Could not load the local photo')));};
         el.onchange=reload;reload();
       }
       $('#photoSplit').oninput=e=>$('.photo-compare').style.setProperty('--photo-split',e.target.value+'%');
@@ -6437,17 +6467,34 @@ const LAYOUT_SETS={
   living:[['sofa','coffeetable','tvstand'],['sofa','armchair'],['sofa','sidetable']],
   bed:[['bed','wardrobe','nightstand'],['bed','desk'],['bed','wardrobe']],
   dining:[['table','chair','chair'],['roundtable','chair','chair'],['table','chair']],
-  study:[['desk','officechair','bookshelf'],['desk','officechair'],['desk','chair']]
+  study:[['desk','officechair','bookshelf'],['desk','officechair'],['desk','chair']],
+  kids:[['bed','wardrobe','desk'],['bed','bookshelf','chair'],['bed','chest']],
+  balcony:[['dryingrack','armchair','plant'],['washer','cabinet','plant'],['bench','plant']],
 };
+const layoutRoleLabels=()=>({
+  living:tr('客厅','Living room'), bed:tr('卧室','Bedroom'), dining:tr('餐厅','Dining'),
+  study:tr('书房','Study'), kids:tr('儿童房',"Kids' room"), balcony:tr('阳台','Balcony'),
+});
+function layoutRoleFor(name){
+  if(/kid|child|儿童|兒童|小孩|子女/i.test(name))return 'kids';
+  if(/balcony|阳台|陽台|陽臺/i.test(name))return 'balcony';
+  if(/study|office|书房|書房/i.test(name))return 'study';
+  if(/dining|餐厅|餐廳|餐厨|餐廚/i.test(name))return 'dining';
+  if(/master|bed|卧|臥/i.test(name))return 'bed';
+  return 'living';
+}
 function layoutVariants(room,role,budgetLimit,replace){
-  const styles=['日常布置','预留空间','控制费用'];
-  const catalog=LIB.flatMap(c=>c.items),sets=LAYOUT_SETS[role];
+  const styles=[tr('日常布置','Balanced'),tr('预留空间','Open space'),tr('控制费用','Budget')];
+  const category={kids:'儿童房',balcony:'阳台 · 户外',dining:'餐厨'}[role];
+  const catalog=LIB.filter(c=>category?c.cat===category:!['儿童房','阳台 · 户外'].includes(c.cat)).flatMap(c=>c.items);
+  const sets=LAYOUT_SETS[role]||LAYOUT_SETS.living;
   const [x,y,X,Y]=bbox(room.poly),roomCenter=room.at||[(x+X)/2,(y+Y)/2];
   const doors=DOORS.filter(d=>faceLength(d.rect,[room],d.axis)>0);
   const retained=state.furniture.filter(f=>!replace||f.locked||!inPoly(f.cx,f.cy,room.poly));
   return sets.map((types,variant)=>{
     let cost=0;
     const items=[],missed=[];
+    const obstacles=retained.filter(f=>!NOCOLLIDE.has(f.type));
     for(const type of types){
       const matches=catalog.filter(item=>item[0]===type).sort((a,b)=>variant===2?a[5]-b[5]:b[2]*b[3]-a[2]*a[3]);
       let best=null,bestScore=-Infinity;
@@ -6458,12 +6505,12 @@ function layoutVariants(room,role,budgetLimit,replace){
           for(const rot of [0,90]){
             const f={type:t,name,w,d,color,price,cx:Math.round(cx),cy:Math.round(cy),rot};
             const clearance=variant===1?130:55;
-            const footprint=corners({...f,w:w+clearance*2,d:d+clearance*2});
+            const padded={...f,w:w+clearance*2,d:d+clearance*2},footprint=corners(padded);
             if(!footprint.every(p=>inPoly(...p,room.poly)))continue;
             // Sampling the midpoints also rejects spans across a concave notch.
             if(!footprint.every((p,i)=>{const q=footprint[(i+1)%4];return inPoly((p[0]+q[0])/2,(p[1]+q[1])/2,room.poly);}))continue;
             if(doors.some(door=>blocksDoor(f,door)))continue;
-            if([...retained,...items].some(other=>!NOCOLLIDE.has(other.type)&&obbOverlap({...f,w:w+clearance*2,d:d+clearance*2},other)))continue;
+            if(obstacles.some(other=>obbOverlap(padded,other)))continue;
             const dist=Math.hypot(cx-roomCenter[0],cy-roomCenter[1]);
             const ideal=variant===0&&items.length?Math.hypot(cx-items[0].cx,cy-items[0].cy):-dist;
             const score=-ideal-(variant===2?price*8:0)+w*d/20000;
@@ -6471,8 +6518,8 @@ function layoutVariants(room,role,budgetLimit,replace){
           }
         }
       }
-      if(best){items.push(best);cost+=best.price;}
-      else missed.push(matches[0]?.[1]||type);
+      if(best){items.push(best);obstacles.push(best);cost+=best.price;}
+      else missed.push(nm(matches[0]?.[1]||type));
     }
     return {name:styles[variant],items,cost,missed,retained};
   });
@@ -6480,34 +6527,47 @@ function layoutVariants(room,role,budgetLimit,replace){
 function openSmartLayout(){
   const rooms=ROOMS.filter(r=>r.counted!==false);
   if(!rooms.length)return;
-  openDialog({title:'智能家具布局',wide:true,body:`<div class="form">
-    <label>房间<select id="layoutRoom">${rooms.map(r=>`<option value="${esc(r.id)}">${esc(state.rooms[r.id].name)}</option>`).join('')}</select></label>
-    <label>用途<select id="layoutRole"><option value="living">客厅</option><option value="bed">卧室</option><option value="dining">餐厅</option><option value="study">书房</option></select></label>
-    <label>新增家具预算 元<input id="layoutBudget" type="number" min="0" max="10000000" step="1" value="0"></label>
-    <label><input type="checkbox" id="layoutReplace">替换本房间未锁定的家具</label></div>
-    <div class="actions"><button class="btn primary" id="layoutGenerate">生成候选方案</button></div><div id="layoutResults"></div>
-    <p>按房间边界、家具占用、门扇和新增预算计算。预算填 0 表示不限制。应用前可查看平面，应用后可撤销。</p>`,
+  const roleOpts=Object.entries(layoutRoleLabels()).map(([v,l])=>`<option value="${v}">${l}</option>`).join('');
+  openDialog({title:tr('智能家具布局','Smart Layout'),wide:true,body:`<div class="form">
+    <label>${tr('房间','Room')}<select id="layoutRoom">${rooms.map(r=>`<option value="${esc(r.id)}">${esc(nm(state.rooms[r.id].name))}</option>`).join('')}</select></label>
+    <label>${tr('用途','Role')}<select id="layoutRole">${roleOpts}</select></label>
+    <label>${tr('新增家具预算 元','New furniture budget (¥)')}<input id="layoutBudget" type="number" min="0" max="10000000" step="1" value="0"></label>
+    <label><input type="checkbox" id="layoutReplace">${tr('替换本房间未锁定的家具','Replace unlocked furniture in room')}</label></div>
+    <div class="actions"><button class="btn primary" id="layoutGenerate">${tr('生成候选方案','Generate layouts')}</button></div><div id="layoutResults"></div>
+    <p>${tr('按房间边界、家具占用、门扇和新增预算计算。预算填 0 表示不限制。应用前可查看平面，应用后可撤销。',
+      'Computed from room boundaries, occupancy, door swing and budget. Budget 0 = unlimited. Preview before applying; undo is available.')}</p>`,
     onOpen:()=>{
       const preferred=ui.sel?.kind==='room'&&rooms.some(r=>r.id===ui.sel.id)?ui.sel.id:rooms[0].id;
-      $('#layoutRoom').value=preferred;
+      const roomInput=$('#layoutRoom'),roleInput=$('#layoutRole'),host=$('#layoutResults');
+      let revision=0;
+      const invalidate=()=>{revision++;host.replaceChildren();};
+      roomInput.value=preferred;
+      roomInput.onchange=()=>{
+        roleInput.value=layoutRoleFor(state.rooms[roomInput.value]?.name||roomInput.value);
+        invalidate();
+      };
+      roomInput.onchange();
+      roleInput.onchange=$('#layoutReplace').onchange=$('#layoutBudget').oninput=invalidate;
       $('#layoutGenerate').onclick=async e=>{
         const button=e.currentTarget,budgetInput=$('#layoutBudget');
         if(!budgetInput.reportValidity())return;
-        button.disabled=true;$('#layoutResults').textContent='正在检查房间与可用家具…';
+        const requested=revision;
+        button.disabled=true;host.textContent=tr('正在检查房间与可用家具…','Checking room and available items…');
         const id=$('#layoutRoom').value,role=$('#layoutRole').value,replace=$('#layoutReplace').checked,limit=+budgetInput.value;
         await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
         if(!button.isConnected)return;
         try{
+          if(requested!==revision)return;
           const room=rooms.find(r=>r.id===id),results=layoutVariants(room,role,limit,replace),[x,y,X,Y]=bbox(room.poly);
-          const host=$('#layoutResults');
           host.className='layout-cards';
-          host.innerHTML=results.map((r,i)=>`<section><h4>${r.name} · ${yen(r.cost)}</h4>${previewSvg(PLAN,{...state,furniture:[...r.retained,...r.items]},{x:x-250,y:y-250,w:X-x+500,h:Y-y+500})}
-            <p>${r.items.length} 件${r.missed.length?' · 放不下或超预算 '+esc(r.missed.join('、')):''}</p><button class="btn" data-layout="${i}" ${r.items.length?'':'disabled'}>应用此方案</button></section>`).join('');
+          host.innerHTML=results.map((r,i)=>`<section><h4>${esc(r.name)} · ${yen(r.cost)}</h4>${previewSvg(PLAN,{...state,furniture:[...r.retained,...r.items]},{x:x-250,y:y-250,w:X-x+500,h:Y-y+500})}
+            <p>${r.items.length} ${tr('件',r.items.length===1?'item':'items')}${r.missed.length?' · '+tr('放不下或超预算','no space or over budget')+' '+esc(r.missed.join(tr('、',', '))):''}</p><button class="btn" data-layout="${i}" ${r.items.length?'':'disabled'}>${tr('应用此方案','Apply')}</button></section>`).join('');
           host.querySelectorAll('[data-layout]').forEach(el=>el.onclick=()=>{
+            if(requested!==revision)return;
             const variant=results[+el.dataset.layout];
             select(null);
             mutate(()=>{state.furniture=[...variant.retained,...variant.items.map(f=>({...f,id:uid()}))];});
-            closeDialog();toast('已应用布局，可使用撤销恢复');
+            closeDialog();toast(tr('已应用布局，可使用撤销恢复','Layout applied — undo available'));
           });
         }finally{button.disabled=false;}
       };
@@ -6637,16 +6697,16 @@ function openRenderExport(){
 }
 function openProjectTools(){
   const actions=[
-    ['floors','楼层管理','楼层标高、套叠检查和整栋备份',openBuilding],
-    ['layout','智能布局','生成可预览的家具布置',openSmartLayout],
-    ['models','家具模型','内置实物模型和本机 GLB',openModels],
-    ['render','高清效果图','导出当前视角或全层鸟瞰',openRenderExport],
-    ['compare','方案对比','同尺度查看两套平面和费用',openVisualCompare],
-    ['purchases','采购与支出','材料采购、状态和实际付款',openPurchases],
-    ['records','施工档案','房间照片、验收记录和装修前后对比',openSiteRecords],
-    ['vision','视觉识图设置','配置本地视觉模型',openVisionSettings]
+    ['floors',tr('楼层管理','Floors'),tr('楼层标高、套叠检查和整栋备份','Elevations, overlays and building backups'),openBuilding],
+    ['layout',tr('智能布局','Smart layout'),tr('生成可预览的家具布置','Generate and preview furniture layouts'),openSmartLayout],
+    ['models',tr('家具模型','Furniture models'),tr('内置实物模型和本机 GLB','Built-in models and local GLB files'),openModels],
+    ['render',tr('高清效果图','High-resolution renders'),tr('导出当前视角或全层鸟瞰','Export the current view or the entire floor'),openRenderExport],
+    ['compare',tr('方案对比','Compare designs'),tr('同尺度查看两套平面和费用','Compare plans at the same scale and review costs'),openVisualCompare],
+    ['purchases',tr('采购与支出','Purchases and spending'),tr('材料采购、状态和实际付款','Track orders and payments'),openPurchases],
+    ['records',tr('施工档案','Construction log'),tr('房间照片、验收记录和装修前后对比','Room photos, inspections and before/after views'),openSiteRecords],
+    ['vision',tr('视觉识图设置','Image recognition'),tr('配置本地视觉模型','Configure a local vision model'),openVisionSettings]
   ];
-  openDialog({title:'项目工具 · '+floorLabel(PLAN),wide:true,
+  openDialog({title:tr('项目工具','Project tools')+' · '+floorLabel(PLAN),wide:true,
     body:`<div class="project-tool-grid">${actions.map(([key,name,desc])=>`<button class="gcard" data-feature="${key}"><b>${name}</b><small>${desc}</small></button>`).join('')}</div>`,
     onOpen:()=>$('#dlgBody').querySelectorAll('[data-feature]').forEach(btn=>btn.onclick=actions.find(a=>a[0]===btn.dataset.feature)[3])});
 }

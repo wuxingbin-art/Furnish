@@ -52,6 +52,7 @@ const NAMES_EN = {
   '我的收藏':'My Favorites',
   '主卧套装':'Master Bedroom Set', '客厅套装':'Living Room Set',
   '餐厨套装':'Kitchen & Dining Set', '儿童房套装':"Kids' Room Set",
+  '书房套装':'Study Room Set', '阳台套装':'Balcony Set',
 };
 const nm = s => {
   if (LANG === 'en') {

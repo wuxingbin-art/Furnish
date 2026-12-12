@@ -134,3 +134,61 @@ assert.equal(withExtras.extras[2].actualQty, 1.45);
 assert.equal(withExtras.extra, 28.88*100 + 69.98*20 + 1.45*150 + 500);
 
 console.log('旧版转换、分房移墙、异形户型、斜墙门窗、打通空间连通、门扇冲突、材料采购及增项报价校验全部通过');
+
+// Exercise the bundled catalog and layout code with the built-in room dimensions.
+const layouts=new Function([
+  section('const LANG_KEY =','function applyStaticLang'),
+  section('const R = (x0','let WALLS, WINS'),
+  section('const LIB =','const CUSTOM_CAT'),
+  section('const bbox = poly',';\n')+';',
+  section('const inPoly =','const roomAt ='),
+  section('function corners(f)','const SEATS ='),
+  section('const LAYOUT_SETS=','function openSmartLayout'),
+  section('const PURCHASE_STATES=','function openPurchases'),
+  section('const SITE_STAGES=','function photoKey'),
+  section('function faceLength(','const FINISHES ='),
+  section('function blocksDoor','function alertsHTML'),
+  `const DOORS=P1.doors,state={furniture:[],rooms:{},purchases:{}};
+   return {PLANS,LIB,SETS,state,DOORS,obbOverlap,layoutRoleFor,layoutVariants,layoutRoleLabels,
+     purchaseStateLabel,siteRoomLabel,siteStageLabel,sanitizeSiteRecords,
+     lang(value){LANG=value}};`
+].join('\n'))();
+const {LIB,SETS,layoutVariants,layoutRoleFor,obbOverlap}=layouts;
+const rooms=layouts.PLANS.flatMap(p=>p.rooms);
+for(const [name,role] of [['小孩房','kids'],['子女房','kids'],['Kids bedroom','kids'],['生活阳台','balcony'],['書房','study']]){
+  assert.equal(layoutRoleFor(name),role);
+}
+for(const role of ['study','balcony']){
+  const items=SETS.find(s=>s.id===role).items.map(({n,dx,dy,r=0})=>{
+    const [,,w,d]=LIB.flatMap(c=>c.items).find(it=>it[1]===n);
+    return {cx:dx,cy:dy,rot:r,w,d};
+  });
+  assert.equal(items.length,4);
+  items.forEach((item,i)=>assert(!items.slice(0,i).some(other=>obbOverlap(item,other)),role));
+}
+const locked={locked:true,type:'desk',cx:3100,cy:1600,w:550,d:500,rot:0};
+layouts.state.furniture=[locked,{...locked,locked:false}];
+for(const [name,category] of [['小孩房','儿童房'],['休闲阳台','阳台 · 户外']]){
+  const room=rooms.find(r=>r.name===name),role=layoutRoleFor(name);
+  const allowed=LIB.find(c=>c.cat===category).items.map(it=>it[1]);
+  const variants=layoutVariants(room,role,0,true);
+  assert.equal(variants.length,3);
+  for(const v of variants){
+    assert(v.items.length && v.items.every(f=>allowed.includes(f.name)));
+    assert(v.retained.includes(locked));
+    assert(v.items.every(f=>!layouts.DOORS.some(door=>blocksDoor(f,door))));
+    if(role==='kids')assert.equal(v.retained.length,1);
+    v.items.forEach((f,i)=>assert(![...v.retained,...v.items.slice(0,i)].some(other=>obbOverlap(f,other))));
+  }
+  assert(layoutVariants(room,role,1,false).every(v=>!v.items.length&&v.retained.length===2));
+}
+layouts.lang('en');
+assert.equal(layouts.layoutRoleLabels().balcony,'Balcony');
+assert.equal(layouts.purchaseStateLabel(1),'Ordered');
+assert.equal(layouts.siteStageLabel('安装'),'Installation');
+assert.equal(layouts.sanitizeSiteRecords([{id:'1',stage:'安装'}])[0].stage,'安装');
+layouts.lang('zht');
+assert.equal(layouts.siteRoomLabel({room:''}), '全層');
+layouts.lang('zh');
+assert.equal(layouts.layoutRoleLabels().kids,'儿童房');
+console.log('套装尺寸、智能布局选品、预算、锁定家具和多语言校验通过');

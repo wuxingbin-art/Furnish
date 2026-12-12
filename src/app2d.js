@@ -1219,15 +1219,18 @@ function applySet(setId){
   const cx = (b[0]+b[2])/2, cy = (b[1]+b[3])/2;
   const before = snap();
   let count = 0;
+  const rotate = set.id === 'balcony' && b[3]-b[1] > b[2]-b[0];
   set.items.forEach(si => {
     const found = findItem(si.n);
     if (!found) return;
     const [fci, fii] = found;
     const it = libAll()[fci].items[fii];
-    const fx = Math.round((cx + si.dx) / 10) * 10;
-    const fy = Math.round((cy + si.dy) / 10) * 10;
+    const fx = Math.round((cx + (rotate ? -si.dy : si.dx)) / 10) * 10;
+    const fy = Math.round((cy + (rotate ? si.dx : si.dy)) / 10) * 10;
+    const item = F(it[0], it[1], fx, fy, it[2], it[3], (si.r ?? 0) + (rotate ? 90 : 0), it[4]);
     if (!inPoly(fx, fy, targetRoom.poly)) return;
-    state.furniture.push(F(it[0], it[1], fx, fy, it[2], it[3], si.r ?? 0, it[4]));
+    if (['study','balcony'].includes(set.id) && !corners(item).every(p => inPoly(...p, targetRoom.poly))) return;
+    state.furniture.push(item);
     count++;
   });
   if (!count) { toast(tr('当前房间太小，无法摆放套装', 'Room is too small for this set')); return; }
