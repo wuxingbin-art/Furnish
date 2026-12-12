@@ -1,0 +1,15 @@
+{
+  "name": "furnish-studio",
+  "version": "2.1.0",
+  "private": true,
+  "description": "单文件离线可用的 2D/3D 户型装修设计工具（模块化二开工程版）",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --watch",
+    "test:plans": "node validate-plans.mjs",
+    "test:draft": "node validate-draft.mjs",
+    "test": "node validate-plans.mjs && node validate-draft.mjs"
+  },
+  "license": "MIT"
+}
